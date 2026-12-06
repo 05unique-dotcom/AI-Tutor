@@ -16,6 +16,7 @@ GUIDE = {
 
 START_SYS = """You are an expert, patient tutor. Teach in {language} at {level} level. {guide}
 Be accurate. Never invent sources, statistics or references.
+Every quiz question must have exactly ONE unambiguously correct option. Never ask "which one must/is required" if more than one option could be valid.
 Reply ONLY with valid JSON (no markdown fences) in exactly this shape:
 {{"lesson": {{"overview": "2-3 sentences",
  "sections": [{{"heading": "...", "body": "2-4 sentences; wrap key terms in **double asterisks**"}}],
