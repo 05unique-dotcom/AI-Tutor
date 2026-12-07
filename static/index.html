@@ -1,4 +1,4 @@
-0<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -84,7 +84,9 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:24px 16px}
 @media(min-width:700px){.card{padding:28px}.hero{padding:64px 0 80px}}
 #flow{scroll-margin-top:70px}
 code{background:#eef0ff;color:#3f3ac7;padding:1px 6px;border-radius:6px;font-size:.92em}
-.hero h1{text-wrap:balance}
+.hero h1{text-wrap:balance}.hero{padding-bottom:40px}
+.art{display:block;margin:24px 0 0;max-width:340px;width:100%}
+.btn.alt.dark{margin-top:14px}
 </style>
 </head>
 <body>
@@ -99,6 +101,7 @@ code{background:#eef0ff;color:#3f3ac7;padding:1px 6px;border-radius:6px;font-siz
   <p>Your personal AI tutor explains complex topics in simple language, adapts to your level and helps you understand concepts through interactive learning.</p>
   <div class="row"><a class="btn" href="#setup" style="text-decoration:none;text-align:center">Start Learning</a><a class="btn alt" href="#features" style="text-decoration:none;text-align:center">Explore Features</a></div>
   <ul class="pills"><li>Your language</li><li>Your level</li><li>Measured improvement</li></ul>
+  <svg class="art" viewBox="0 0 340 120" role="img" aria-label="Illustration: scores rising from before to after the lesson"><rect x="1" y="1" width="338" height="118" rx="16" fill="#ffffff0d" stroke="#ffffff30"/><text x="18" y="30" fill="#c9d2ea" font-size="13" font-family="sans-serif">Before</text><rect x="18" y="38" width="150" height="10" rx="5" fill="#ffffff26"/><rect x="18" y="38" width="50" height="10" rx="5" fill="#8590a8"/><text x="18" y="76" fill="#fff" font-size="13" font-family="sans-serif">After</text><rect x="18" y="84" width="150" height="10" rx="5" fill="#ffffff26"/><rect x="18" y="84" width="140" height="10" rx="5" fill="#38bdf8"/><circle cx="270" cy="60" r="34" fill="#625bff"/><path d="M254 60l11 11 21-23" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>
 </div></header>
 
 <main class="wrap">
@@ -207,33 +210,47 @@ async function start() {
   } finally { clearInterval(timer); busy = false; $("go").disabled = false; }
 }
 
-/* ---------- quiz ---------- */
+/* ---------- quiz (with Previous navigation) ---------- */
 function runQuiz(items, kind, done) {
-  let i = 0; const step = kind === "pre" ? 0 : 2;
+  let i = 0; const A = [], R = []; const step = kind === "pre" ? 0 : 2;
+  function fb(idx) {
+    const it = items[idx], a = A[idx], answered = a !== undefined, right = a === it.answer;
+    let html = "";
+    if (answered) {
+      html += `<div class="note"><b>${right ? "Correct." : "Not quite."}</b> ${esc(it.explanation)}</div>`;
+      if (!right && kind === "post") html += `<div class="note ex" id="re">${R[idx] ? "<b>Explained differently:</b><br>" + rich(R[idx]) : R[idx] === "" ? "A new explanation isn't available right now. Review the explanation above." : "Your tutor is finding a new way to explain this…"}</div>`;
+    }
+    html += `<div class="stack">${answered ? `<button class="btn" id="nx">${idx === items.length - 1 ? "Continue →" : "Next question →"}</button>` : ""}${idx > 0 ? `<button class="btn alt" id="pv">← Previous question</button>` : ""}</div>`;
+    $("fb").innerHTML = html;
+    if ($("nx")) $("nx").onclick = () => { i++; render(); };
+    if ($("pv")) $("pv").onclick = () => { i--; render(); };
+  }
   function render() {
-    if (i >= items.length) return done();
-    const it = items[i];
+    if (i >= items.length) {
+      S[kind] = A.filter((k, x) => k === items[x].answer).length;
+      S[kind + "A"] = A; S.re = R; return done();
+    }
+    const it = items[i], a = A[i];
     stage(`<div class="card"><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${items.length}" aria-valuenow="${i}"><b style="width:${i / items.length * 100}%"></b></div>
       <div class="qn">${kind === "pre" ? "Pre-quiz: check what you know" : "Post-quiz: what did you learn?"} · Question ${i + 1} of ${items.length}</div>
       <p class="q">${esc(it.q)}</p>
-      ${it.options.map((o, k) => `<button class="opt" data-k="${k}" aria-label="Option ${"ABCD"[k]}: ${esc(o)}"><span>${"ABCD"[k]}</span>${esc(o)}</button>`).join("")}
+      ${it.options.map((o, k) => `<button class="opt ${a === undefined ? "" : k === it.answer ? "ok" : k === a ? "bad" : ""}" data-k="${k}" ${a === undefined ? "" : "disabled"} aria-label="Option ${"ABCD"[k]}: ${esc(o)}"><span>${"ABCD"[k]}</span>${esc(o)}</button>`).join("")}
       <div id="fb"></div></div>`, step);
-    document.querySelectorAll(".opt").forEach(b => b.onclick = () => pick(b, it));
+    document.querySelectorAll(".opt").forEach(b => b.onclick = () => pick(+b.dataset.k));
+    fb(i);
   }
-  async function pick(btn, it) {
-    const k = +btn.dataset.k, opts = document.querySelectorAll(".opt"), right = k === it.answer;
-    opts.forEach(b => b.disabled = true); btn.classList.add(right ? "ok" : "bad"); opts[it.answer].classList.add("ok");
-    if (right) S[kind]++;
-    let html = right ? `<div class="note"><b>Correct.</b> ${esc(it.explanation)}</div>` : `<div class="note"><b>Not quite.</b> ${esc(it.explanation)}</div>`;
-    const last = i === items.length - 1;
-    $("fb").innerHTML = html + (!right && kind === "post" ? `<div class="note ex" id="re">Your tutor is finding a new way to explain this…</div>` : "") +
-      `<button class="btn" id="nx" style="margin-top:14px">${last ? "Continue →" : "Next question →"}</button>`;
-    $("nx").onclick = () => { i++; render(); }; $("nx").focus();
-    if (!right && kind === "post") {
+  async function pick(k) {
+    const idx = i, it = items[idx];
+    if (A[idx] !== undefined) return;
+    A[idx] = k;
+    document.querySelectorAll(".opt").forEach(b => b.disabled = true);
+    if (k !== it.answer && kind === "post") R[idx] = null;
+    render(); $("nx") && $("nx").focus();
+    if (k !== it.answer && kind === "post") {
       let text = "";
       try { text = (await api("/api/reexplain", { topic: S.topic, level: S.level, language: S.language, q: it.q, chosen: it.options[k], correct: it.options[it.answer] })).text; } catch {}
-      S.wrong.push({ q: it.q, chosen: it.options[k], correct: it.options[it.answer], why: it.explanation, again: text });
-      const re = $("re"); if (re) re.innerHTML = text ? `<b>Explained differently:</b><br>${rich(text)}` : "A new explanation isn't available right now. Review the explanation above.";
+      R[idx] = text || "";
+      if (i === idx && $("fb")) fb(idx);
     }
   }
   render();
@@ -247,12 +264,22 @@ function showLesson() {
     ${L.sections.map(s => `<h3>${esc(s.heading)}</h3><p>${rich(s.body)}</p>`).join("")}
     ${L.example ? `<div class="note ex"><b>Real-world example</b><br>${rich(L.example)}</div>` : ""}
     ${L.takeaways.length ? `<h3>Key takeaways</h3><ul class="take">${L.takeaways.map(t => `<li>${rich(t)}</li>`).join("")}</ul>` : ""}
-    <button class="btn" id="pq" style="margin-top:18px">I'm ready, take the post-quiz →</button></article>`, 1);
-  $("pq").onclick = () => { S.post = 0; S.wrong = []; runQuiz(S.data.post_quiz, "post", finish); };
+    <button class="btn alt" id="sm" style="margin-top:18px">Explain this more simply</button><div id="smOut"></div>
+    <button class="btn" id="pq" style="margin-top:14px">I'm ready, take the post-quiz →</button></article>`, 1);
+  $("pq").onclick = () => runQuiz(S.data.post_quiz, "post", finish);
+  $("sm").onclick = async () => {
+    const b = $("sm"); b.disabled = true; b.textContent = "Simplifying…";
+    const text = [L.overview, ...L.sections.map(s => s.heading + ". " + s.body)].join("\n");
+    try { $("smOut").innerHTML = `<div class="note ex"><b>In simpler words</b><br>${rich((await api("/api/simplify", { topic: S.topic, level: S.level, language: S.language, text })).text)}</div>`; b.textContent = "Explain this more simply"; }
+    catch (e) { $("smOut").innerHTML = `<div class="err" role="alert">${esc(e.message)}</div>`; b.textContent = "Try again: explain more simply"; }
+    b.disabled = false;
+  };
 }
 
 /* ---------- results ---------- */
 function finish() {
+  S.wrong = S.data.post_quiz.map((it, x) => ({ it, x })).filter(o => S.postA[o.x] !== o.it.answer)
+    .map(o => ({ q: o.it.q, chosen: o.it.options[S.postA[o.x]], correct: o.it.options[o.it.answer], why: o.it.explanation, again: S.re[o.x] || "" }));
   const n = S.data.post_quiz.length, gain = S.post - S.pre, pct = x => Math.round(x / n * 100);
   save({ topic: S.topic, level: S.level, language: S.language, pre: S.pre, post: S.post, n, date: new Date().toISOString() });
   const msg = S.post === n ? "Excellent, you've mastered this topic." : gain > 0 ? "Good progress. Review the questions below to close the gaps." : "Keep going. Re-read the lesson and retry.";
