@@ -1,4 +1,4 @@
-🎓 AI Tutor – Learn Anything, Your Way
+#🎓 AI Tutor – Learn Anything, Your Way
 
 An AI-powered personal learning companion that adapts to every learner's language and knowledge level.
 
