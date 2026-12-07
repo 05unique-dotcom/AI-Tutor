@@ -87,12 +87,17 @@ code{background:#eef0ff;color:#3f3ac7;padding:1px 6px;border-radius:6px;font-siz
 .hero h1{text-wrap:balance}.hero{padding-bottom:40px}
 .art{display:block;margin:24px 0 0;max-width:340px;width:100%}
 .btn.alt.dark{margin-top:14px}
+.pill{background:#eef0ff;color:#3f3ac7;font-weight:700;font-size:13px;padding:6px 10px;border-radius:99px;white-space:nowrap}
+.week{display:flex;gap:6px;margin:6px 0 4px}.week div{flex:1;text-align:center;font-size:12px;color:var(--muted)}
+.week i{display:block;height:28px;border-radius:8px;background:#eef0ff;margin-bottom:3px}
+.week i.on{background:linear-gradient(135deg,var(--indigo),var(--cyan))}.week .td i{outline:2px solid var(--indigo)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 </style>
 </head>
 <body>
 <nav aria-label="Main"><div class="wrap">
   <a class="logo" href="#home" aria-label="AI Tutor home"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#625bff"/><path d="M16 7l9 4.5-9 4.5-9-4.5L16 7zm-5 8.5v4c0 1.4 2.2 3 5 3s5-1.6 5-3v-4l-5 2.5-5-2.5z" fill="#fff"/></svg>AI Tutor</a>
-  <div class="links"><a class="opt-link" href="#how">How it works</a><a class="opt-link" href="#features">Features</a><a class="cta" href="#setup" id="navStart">Start Learning</a></div>
+  <div class="links"><span id="navStreak" class="pill hide" title="Daily learning streak"></span><a class="opt-link" href="#how">How it works</a><a class="opt-link" href="#features">Features</a><a class="cta" href="#setup" id="navStart">Start Learning</a></div>
 </div></nav>
 
 <header class="hero" id="home"><div class="wrap">
@@ -120,8 +125,17 @@ code{background:#eef0ff;color:#3f3ac7;padding:1px 6px;border-radius:6px;font-siz
   </section>
 
   <section id="progress" class="card hide" aria-labelledby="progH"><h2 id="progH">Your progress</h2>
-    <p class="sub" id="progSub"></p><ul class="hist" id="hist"></ul>
-    <div class="lbl">Achievements</div><div class="badges" id="badges"></div></section>
+    <p class="sub" id="progSub"></p>
+    <div class="stats" id="pstats"></div>
+    <div class="lbl">Last 7 days</div><div class="week" id="week" aria-label="Learning activity in the last 7 days"></div>
+    <p class="sub" id="streakMsg" style="margin-top:8px"></p>
+    <div class="lbl">Recent sessions</div><ul class="hist" id="hist"></ul>
+    <div class="lbl">Achievements</div><div class="badges" id="badges"></div>
+    <div class="lbl">Backup (data lives in this browser)</div>
+    <div class="two"><button class="btn alt" id="exp">Export data</button><button class="btn alt" id="impB">Import data</button></div>
+    <input type="file" id="imp" accept="application/json" class="hide">
+    <button class="chip" id="rst" style="margin-top:12px">Reset progress</button>
+    <div id="bkMsg" class="sub" role="status" style="margin-top:8px"></div></section>
 
   <section id="flow" class="hide" aria-live="polite">
     <div class="steps" id="steps" aria-hidden="true"></div><div class="steplbl" id="steplbl"></div>
@@ -162,16 +176,59 @@ $("go").onclick = start;
 
 /* ---------- history & achievements (real data only, localStorage) ---------- */
 const load = () => { try { return JSON.parse(localStorage.getItem("aitutor.history") || "[]"); } catch { return []; } };
-function save(rec) { try { localStorage.setItem("aitutor.history", JSON.stringify([rec, ...load()].slice(0, 20))); } catch {} }
+const KEY = "aitutor.history";
+function save(rec) { try { localStorage.setItem(KEY, JSON.stringify([rec, ...load()].slice(0, 200))); } catch {} }
+const ymd = d => new Date(d).toLocaleDateString("en-CA");               // local YYYY-MM-DD
+const at = s => new Date(s + "T12:00:00");                                // noon avoids DST/timezone edge cases
+const shift = n => { const d = new Date(); d.setDate(d.getDate() - n); return ymd(d); };
+function stats() {
+  const h = load(), days = [...new Set(h.map(r => ymd(r.date)))].sort(), set = new Set(days);
+  let cur = 0, start = set.has(shift(0)) ? 0 : set.has(shift(1)) ? 1 : -1;   // streak stays alive until end of tomorrow
+  if (start >= 0) while (set.has(shift(start + cur))) cur++;
+  let best = 0, run = 0, prev = null;
+  for (const d of days) {
+    if (prev) { const p = at(prev); p.setDate(p.getDate() + 1); run = ymd(p) === d ? run + 1 : 1; } else run = 1;
+    best = Math.max(best, run); prev = d;
+  }
+  return { h, set, cur, best, today: set.has(shift(0)) };
+}
 function renderProgress() {
-  const h = load(); $("progress").classList.toggle("hide", !h.length); if (!h.length) return;
-  $("progSub").textContent = `${h.length} session${h.length > 1 ? "s" : ""} completed on this device.`;
+  const st = stats(), h = st.h;
+  $("navStreak").textContent = `${st.cur}-day streak`; $("navStreak").classList.toggle("hide", st.cur < 1);
+  $("progress").classList.toggle("hide", !h.length); if (!h.length) return;
+  const avg = h.reduce((t, r) => t + (r.post - r.pre), 0) / h.length, topics = new Set(h.map(r => r.topic.toLowerCase()));
+  $("progSub").textContent = `${h.length} session${h.length > 1 ? "s" : ""} · ${topics.size} topic${topics.size > 1 ? "s" : ""} · average improvement ${avg > 0 ? "+" : ""}${avg.toFixed(1)} per quiz`;
+  $("pstats").innerHTML = [[st.cur, "Current streak"], [st.best, "Best streak"], [h.length, "Sessions"]].map(([v, l]) => `<div class="stat"><b>${v}</b><small>${l}</small></div>`).join("");
+  $("week").innerHTML = [6, 5, 4, 3, 2, 1, 0].map(n => { const d = shift(n);
+    return `<div class="${n === 0 ? "td" : ""}"><i class="${st.set.has(d) ? "on" : ""}"></i>${at(d).toLocaleDateString(undefined, { weekday: "narrow" })}</div>`; }).join("");
+  $("streakMsg").textContent = st.cur === 0 ? "Complete one lesson today to start your streak."
+    : st.today ? `Done for today. Come back tomorrow to make it ${st.cur + 1} days.` : `Complete a lesson today to keep your ${st.cur}-day streak alive.`;
   $("hist").innerHTML = h.slice(0, 5).map(r => `<li><span><b>${esc(r.topic)}</b><br><small>${esc(r.level)} · ${esc(r.language)} · ${new Date(r.date).toLocaleDateString()}</small></span><span>${r.pre}/${r.n} → <b>${r.post}/${r.n}</b></span></li>`).join("");
-  const topics = new Set(h.map(r => r.topic.toLowerCase())), days = new Set(h.map(r => r.date.slice(0, 10)));
   const A = [["First Lesson Completed", h.length >= 1], ["Quiz Champion (perfect post-quiz)", h.some(r => r.post === r.n)],
-    ["Five Topics Explored", topics.size >= 5], ["Consistent Learner (3 days)", days.size >= 3]];
+    ["Five Topics Explored", topics.size >= 5], ["Consistent Learner (3-day streak)", st.best >= 3], ["Week Warrior (7-day streak)", st.best >= 7]];
   $("badges").innerHTML = A.map(([n, on]) => `<span class="bd ${on ? "on" : ""}">${on ? "✓ " : ""}${n}</span>`).join("");
 }
+/* backup: export / import / reset (all local, nothing is sent to a server) */
+const bk = t => $("bkMsg").textContent = t;
+$("exp").onclick = () => {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(load(), null, 1)], { type: "application/json" }));
+  const a = document.createElement("a"); a.href = url; a.download = `ai-tutor-progress-${ymd(Date.now())}.json`; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000); bk("Backup downloaded.");
+};
+$("impB").onclick = () => $("imp").click();
+$("imp").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const arr = JSON.parse(await f.text());
+    const ok = r => r && typeof r.topic === "string" && Number.isInteger(r.pre) && Number.isInteger(r.post) && Number.isInteger(r.n) && !isNaN(new Date(r.date));
+    if (!Array.isArray(arr) || !arr.every(ok)) throw 0;
+    const keyOf = r => r.date + r.topic, seen = new Set(), merged = [...load(), ...arr].filter(r => !seen.has(keyOf(r)) && seen.add(keyOf(r)))
+      .sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 200);
+    localStorage.setItem(KEY, JSON.stringify(merged)); renderProgress(); bk(`Imported. ${merged.length} sessions in total.`);
+  } catch { bk("That file isn't a valid AI Tutor backup."); }
+  e.target.value = "";
+};
+$("rst").onclick = () => { if (confirm("Delete all saved progress and streak on this device?")) { try { localStorage.removeItem(KEY); } catch {} renderProgress(); bk("Progress reset."); } };
 renderProgress();
 
 /* ---------- flow helpers ---------- */
@@ -288,6 +345,7 @@ function finish() {
     <div class="row2"><div class="h"><span>Before</span><span>${pct(S.pre)}%</span></div><div class="bar"><b style="width:${pct(S.pre)}%;background:#9aa3b8"></b></div></div>
     <div class="row2"><div class="h"><span>After</span><span>${pct(S.post)}%</span></div><div class="bar"><b style="width:${pct(S.post)}%"></b></div></div>
     <p><b>${msg}</b></p>
+    <div class="note ex"><b>${stats().cur}-day streak.</b> ${stats().cur > 1 ? "Keep it going tomorrow." : "Come back tomorrow to build your streak."}</div>
     ${S.wrong.length ? `<h3>Needs more practice (${S.wrong.length})</h3>` + S.wrong.map(w => `<div class="note"><b>${esc(w.q)}</b><br>Your answer: ${esc(w.chosen)}<br>Correct: <b>${esc(w.correct)}</b><br>${esc(w.why)}${w.again ? `<br><br><i>${rich(w.again)}</i>` : ""}</div>`).join("") : `<p>No incorrect answers in the post-quiz.</p>`}
     <div class="stack"><button class="btn" id="rt">Retry learning (re-read lesson)</button><button class="btn alt" id="nw">Learn another topic</button></div></div>`, 3);
   $("rt").onclick = showLesson;
@@ -297,3 +355,4 @@ function finish() {
 </script>
 </body>
 </html>
+ 
